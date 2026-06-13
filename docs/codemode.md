@@ -427,10 +427,42 @@ sanitizeToolName("delete"); // "delete_"
   instead of pausing execution for approval. Support for approval flows within
   codemode is planned. For now, use approval-required tools through standard AI
   SDK tool calling instead.
-- Requires Cloudflare Workers environment for `DynamicWorkerExecutor`
-- Limited to JavaScript execution
+- Requires Cloudflare Workers environment for `DynamicWorkerExecutor` (see [Bring your own executor](#bring-your-own-executor) for cross-platform options)
+- Limited to JavaScript execution (see [Bring your own executor](#bring-your-own-executor) for Python via Pyodide)
 - The `zod-to-ts` dependency bundles the TypeScript compiler, which increases Worker size
 - LLM code quality depends on prompt engineering and model capability
+
+## Bring your own executor
+
+The `Executor` interface is intentionally minimal — `execute(code, providersOrFns)` returning `{ result, error?, logs? }` — so codemode is **not** locked to `DynamicWorkerExecutor`. The same `createCodeTool` / `createCodemodeRuntime` wiring works with any object that conforms to that contract.
+
+This is useful when one of the limitations above is a blocker for your deployment:
+
+- **Off-Workers deployments** (Node, Bun, Vercel, AWS Lambda) — `DynamicWorkerExecutor` requires a Workers `worker_loaders` binding.
+- **Python execution** — codemode itself is JS-only.
+- **Different isolation tier** — e.g. a microVM (E2B / Cloudflare Sandbox) when WASM-level isolation is not enough.
+
+### Community executor: `@agentkit-js/aisdk`
+
+[`agentkit-js`](https://github.com/telleroutlook/agentkit-js) ships an `Executor` adapter, [`agentkitCodemodeExecutor`](https://github.com/telleroutlook/agentkit-js/tree/main/packages/aisdk), that runs the code inside one of three kernel tiers ([QuickJS WASM](https://github.com/telleroutlook/agentkit-js/tree/main/packages/kernel-quickjs), [Pyodide](https://github.com/telleroutlook/agentkit-js/tree/main/packages/kernel-pyodide), or [E2B / CF Sandbox microVM](https://github.com/telleroutlook/agentkit-js/tree/main/packages/kernel-remote)) under a single capability manifest (`allowedHosts` / `cpuMs` / `memoryLimitBytes` / etc.).
+
+```typescript
+import { createCodeTool } from "@cloudflare/codemode/ai";
+import { agentkitCodemodeExecutor } from "@agentkit-js/aisdk";
+import { QuickJSKernel } from "@agentkit-js/kernel-quickjs";
+
+const codemode = createCodeTool({
+  tools: myTools,
+  executor: agentkitCodemodeExecutor({
+    kernel: new QuickJSKernel(),
+    capabilities: { allowedHosts: ["api.example.com"], cpuMs: 5000 },
+  }),
+});
+```
+
+The same shape works on a Workers deployment too — `QuickJSKernel` runs inside Workers without needing a `worker_loaders` binding. Swap `QuickJSKernel` for `PyodideKernel` to give the LLM Python; for `RemoteSandboxKernel` to dispatch to an E2B microVM.
+
+The adapter is a community contribution maintained at `agentkit-js` under Apache-2.0; it conforms structurally to the `Executor` interface, so it does not import `@cloudflare/codemode` and does not pin to a specific codemode version.
 
 ## Example
 
