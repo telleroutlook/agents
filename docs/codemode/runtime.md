@@ -79,6 +79,8 @@ const data = await codemode.step("fetch", async () =>
 
 The executor runs code. The runtime wraps the executor and adds durability, approvals, rollback, and state.
 
+The executor is replaceable — anything conforming to the `Executor` contract (one method, `execute(code, providersOrFns)`) works. See [Bring-your-own executor](./byo-executor.md) for one community-maintained executor that runs codemode off Workers and adds optional Python execution.
+
 ## Abort and replay
 
 The core mechanism. When the model's code runs, every tool call is recorded in a durable log:
